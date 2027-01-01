@@ -4,185 +4,209 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Accent = Color(0xFF2867C7)
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MusicChartProApp() }
+        setContent { MusicChartApp() }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MusicChartProApp() {
+fun MusicChartApp() {
     var page by remember { mutableStateOf("Inicio") }
     var dark by remember { mutableStateOf(false) }
-    val scheme = if (dark) darkColorScheme(primary = Color(0xFF8AB4F8))
-                 else lightColorScheme(primary = Accent)
+    val scheme = if (dark) darkColorScheme() else lightColorScheme()
     MaterialTheme(colorScheme = scheme) {
         Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("MUSIC CHART PRO", fontWeight = FontWeight.Bold)
+                            Text("Herramientas para músicos", fontSize = 11.sp)
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { dark = !dark }) {
+                            Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode,
+                                contentDescription = "Cambiar tema")
+                        }
+                    }
+                )
+            },
             bottomBar = {
                 NavigationBar {
-                    val tabs = listOf(
-                        Triple("Inicio", Icons.Default.Home, "Inicio"),
-                        Triple("Charts", Icons.Default.MusicNote, "Charts"),
-                        Triple("Partituras", Icons.Default.Edit, "Partituras"),
-                        Triple("Repertorios", Icons.Default.Folder, "Repertorios")
-                    )
-                    tabs.forEach { (label, icon, route) ->
-                        NavigationBarItem(page == route, { page = route },
-                            icon = { Icon(icon, contentDescription = label) },
-                            label = { Text(label) })
+                    listOf("Inicio", "Charts", "Partituras", "Repertorios").forEach { item ->
+                        NavigationBarItem(
+                            selected = page == item,
+                            onClick = { page = item },
+                            icon = {
+                                Icon(
+                                    when (item) {
+                                        "Inicio" -> Icons.Default.Home
+                                        "Charts" -> Icons.Default.MusicNote
+                                        "Partituras" -> Icons.Default.LibraryMusic
+                                        else -> Icons.Default.LibraryMusic
+                                    }, contentDescription = item
+                                )
+                            },
+                            label = { Text(item) }
+                        )
                     }
                 }
             }
         ) { padding ->
-            when (page) {
-                "Charts" -> ChordEditor(Modifier.padding(padding))
-                "Partituras" -> ModulePlaceholder("Editor de partituras",
-                    "Pentagrama, claves, notas, silencios, alteraciones y armaduras.",
-                    Modifier.padding(padding))
-                "Repertorios" -> ModulePlaceholder("Mis repertorios",
-                    "Organiza tus charts para ensayos y presentaciones.",
-                    Modifier.padding(padding))
-                else -> HomeScreen(Modifier.padding(padding), dark,
-                    { dark = !dark }, { page = "Charts" }, { page = "Partituras" })
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeScreen(
-    modifier: Modifier, dark: Boolean, onTheme: () -> Unit,
-    onCharts: () -> Unit, onScore: () -> Unit
-) {
-    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("MUSIC CHART PRO", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("Tu espacio de trabajo musical", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            IconButton(onClick = onTheme) {
-                Icon(if (dark) Icons.Default.LightMode else Icons.Default.DarkMode, "Cambiar tema")
-            }
-        }
-        OutlinedTextField("", {}, enabled = false, modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Buscar canciones o charts...") },
-            leadingIcon = { Icon(Icons.Default.Search, null) },
-            shape = RoundedCornerShape(14.dp))
-        Text("Crear nuevo", fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HomeTile("Nuevo chart", "Acordes por compás", Icons.Default.MusicNote,
-                Modifier.weight(1f), onCharts)
-            HomeTile("Partitura", "Notación editable", Icons.Default.Edit,
-                Modifier.weight(1f), onScore)
-        }
-        Text("Biblioteca", fontWeight = FontWeight.SemiBold)
-        Card {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.LibraryMusic, null, tint = Accent)
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("Mis canciones", fontWeight = FontWeight.Medium)
-                    Text("Charts y partituras guardados", fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                when (page) {
+                    "Inicio" -> HomeScreen(onOpen = { page = it })
+                    "Charts" -> ChordChartScreen()
+                    "Partituras" -> PlaceholderScreen("Editor de partituras",
+                        "Aquí construiremos el editor de notación musical editable.")
+                    else -> PlaceholderScreen("Mis repertorios",
+                        "Aquí podrás organizar canciones y listas para tus presentaciones.")
                 }
             }
         }
-        Text("Proyecto inicial · módulos en desarrollo",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
 }
 
 @Composable
-private fun HomeTile(title: String, subtitle: String, icon: ImageVector,
-                     modifier: Modifier, onClick: () -> Unit) {
-    Card(modifier.clickable(onClick = onClick)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(icon, null, tint = Accent, modifier = Modifier.size(28.dp))
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun HomeScreen(onOpen: (String) -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("Bienvenido", style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold)
+        Text("Crea charts de acordes y partituras en un solo lugar.")
+        HomeCard("Editor de charts", "Compases individuales con hasta 4 acordes.",
+            "Charts", onOpen)
+        HomeCard("Editor de partituras", "Escritura musical editable en pentagrama.",
+            "Partituras", onOpen)
+        HomeCard("Mis repertorios", "Organiza tus canciones y presentaciones.",
+            "Repertorios", onOpen)
+    }
+}
+
+@Composable
+fun HomeCard(title: String, description: String, destination: String, onOpen: (String) -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable { onOpen(destination) },
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Abrir →", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ChordEditor(modifier: Modifier = Modifier) {
+fun ChordChartScreen() {
     var song by remember { mutableStateOf("Nueva canción") }
     var key by remember { mutableStateOf("G") }
     var meter by remember { mutableStateOf("4/4") }
     var selected by remember { mutableIntStateOf(0) }
-    val measures = remember { mutableStateListOf("G", "D", "Em", "C") }
-    val chords = listOf("C", "Cm", "C7", "Cmaj7", "Dm", "Em", "F", "G", "G7", "Am", "Bdim", "Dsus4")
+    val chords = listOf("G", "D", "Em", "C")
+    val allChords = listOf("C", "Cm", "C7", "Cmaj7", "D", "Dm", "D7", "Em",
+        "F", "Fm", "G", "Gm", "G7", "Am", "A7", "Bm", "B7")
+    var measures by remember { mutableStateOf(List(8) { chords[it % chords.size] }) }
+    var expanded by remember { mutableStateOf(false) }
 
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Editor de acordes", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Editor de charts", style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold)
         OutlinedTextField(song, { song = it }, label = { Text("Nombre de canción") },
             modifier = Modifier.fillMaxWidth(), singleLine = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(key, { key = it }, label = { Text("Tonalidad") },
                 modifier = Modifier.weight(1f), singleLine = true)
-            var menu by remember { mutableStateOf(false) }
             Box(Modifier.weight(1f)) {
-                OutlinedButton({ menu = true }, modifier = Modifier.fillMaxWidth()) { Text("Compás $meter") }
-                DropdownMenu(menu, { menu = false }) {
-                    listOf("2/4", "3/4", "4/4", "6/8", "9/8", "12/8").forEach {
-                        DropdownMenuItem(text = { Text(it) }, onClick = { meter = it; menu = false })
+                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+                    OutlinedTextField(meter, {}, readOnly = true, label = { Text("Compás") },
+                        modifier = Modifier.menuAnchor().fillMaxWidth())
+                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        listOf("2/4", "3/4", "4/4", "6/8", "9/8", "12/8").forEach {
+                            DropdownMenuItem(text = { Text(it) }, onClick = { meter = it; expanded = false })
+                        }
                     }
                 }
             }
         }
-        Text("Compases · selecciona uno", fontWeight = FontWeight.SemiBold)
-        LazyVerticalGrid(GridCells.Fixed(2), modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(measures) { index, chord ->
-                Card(Modifier.fillMaxWidth().clickable { selected = index },
-                    border = if (selected == index) BorderStroke(2.dp, Accent) else null) {
-                    Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("COMPÁS ${index + 1}", fontSize = 10.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(chord, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                        Text(if (selected == index) "Seleccionado" else "Tocar para seleccionar",
-                            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Compases", fontWeight = FontWeight.Bold)
+        measures.chunked(2).forEachIndexed { rowIndex, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEachIndexed { colIndex, chord ->
+                    val index = rowIndex * 2 + colIndex
+                    Card(
+                        modifier = Modifier.weight(1f).clickable { selected = index },
+                        border = BorderStroke(2.dp, if (selected == index)
+                            MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (selected == index) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surface
+                        )
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("COMPÁS ${index + 1}", fontSize = 10.sp)
+                            Text(chord, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
         }
-        Text("Insertar acorde en compás ${selected + 1}", fontWeight = FontWeight.SemiBold)
-        LazyVerticalGrid(GridCells.Fixed(4), modifier = Modifier.height(116.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            itemsIndexed(chords) { _, chord ->
-                FilledTonalButton({ measures[selected] = chord },
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)) { Text(chord) }
+        Text("Selecciona un acorde para el compás ${selected + 1}",
+            fontWeight = FontWeight.SemiBold)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(allChords) { chord ->
+                AssistChip(onClick = {
+                    measures = measures.toMutableList().also { it[selected] = chord }
+                }, label = { Text(chord) })
             }
         }
+        Button(onClick = { measures = measures + "G"; selected = measures.lastIndex },
+            modifier = Modifier.fillMaxWidth()) { Text("Agregar compás") }
+        Text("Base inicial: cada compás admite hasta 4 posiciones de acordes. En la siguiente etapa añadiremos división y distribución rítmica.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun ModulePlaceholder(title: String, description: String, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Card { Text("Módulo planificado para la siguiente etapa.", Modifier.padding(16.dp)) }
+fun PlaceholderScreen(title: String, description: String) {
+    Column(Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(description)
+        Text("Módulo planificado para la siguiente etapa.",
+            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
     }
 }
