@@ -1,3 +1,4 @@
+
 package com.rumusic.musicchartpro
 
 import android.os.Bundle
@@ -5,12 +6,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MusicNote
@@ -31,6 +33,19 @@ class MainActivity : ComponentActivity() {
         setContent { MusicChartApp() }
     }
 }
+
+data class ChartSlot(
+    val chord: String = "",
+    val figure: String = "♩"
+)
+
+data class ChartMeasure(
+    val section: String = "INTRO",
+    val slots: List<ChartSlot> = List(4) { ChartSlot() },
+    val repeatStart: Boolean = false,
+    val repeatEnd: Boolean = false,
+    val repeatCount: Int = 2
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,21 +78,21 @@ fun MusicChartApp() {
             },
             bottomBar = {
                 NavigationBar {
-                    listOf("Inicio", "Charts", "Partituras", "Repertorios").forEach { item ->
+                    listOf("Inicio", "Charts", "Partituras", "Repertorios").forEach {
                         NavigationBarItem(
-                            selected = page == item,
-                            onClick = { page = item },
+                            selected = page == it,
+                            onClick = { page = it },
                             icon = {
                                 Icon(
-                                    when (item) {
+                                    when (it) {
                                         "Inicio" -> Icons.Default.Home
                                         "Charts" -> Icons.Default.MusicNote
                                         else -> Icons.Default.LibraryMusic
                                     },
-                                    contentDescription = item
+                                    contentDescription = it
                                 )
                             },
-                            label = { Text(item) }
+                            label = { Text(it) }
                         )
                     }
                 }
@@ -89,7 +104,7 @@ fun MusicChartApp() {
                     "Charts" -> ChordChartScreen()
                     "Partituras" -> PlaceholderScreen(
                         "Editor de partituras",
-                        "Aquí construiremos el editor de notación musical editable."
+                        "Aquí construiremos el editor completo de notación musical."
                     )
                     else -> PlaceholderScreen(
                         "Mis repertorios",
@@ -109,10 +124,10 @@ fun HomeScreen(onOpen: (String) -> Unit) {
     ) {
         Text("Bienvenido", style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold)
-        Text("Crea charts de acordes y partituras en un solo lugar.")
+        Text("Crea charts de acordes y partituras.")
 
         HomeCard("Editor de charts",
-            "Compases individuales con hasta 4 acordes.", "Charts", onOpen)
+            "Compases, acordes, ritmo y estructura.", "Charts", onOpen)
 
         HomeCard("Editor de partituras",
             "Escritura musical editable en pentagrama.", "Partituras", onOpen)
@@ -145,131 +160,412 @@ fun HomeCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChordChartScreen() {
-    var song by remember { mutableStateOf("Nueva canción") }
-    var key by remember { mutableStateOf("G") }
+    var song by remember { mutableStateOf("") }
+    var singer by remember { mutableStateOf("") }
+    var bpm by remember { mutableStateOf("120") }
+    var key by remember { mutableStateOf("C") }
     var meter by remember { mutableStateOf("4/4") }
-    var selected by remember { mutableIntStateOf(0) }
-    var expanded by remember { mutableStateOf(false) }
+    var currentSection by remember { mutableStateOf("INTRO") }
 
-    val allChords = listOf(
-        "C", "Cm", "C7", "Cmaj7", "D", "Dm", "D7",
-        "Em", "F", "Fm", "G", "Gm", "G7", "Am", "A7", "Bm", "B7"
-    )
+    var meterExpanded by remember { mutableStateOf(false) }
+    var sectionExpanded by remember { mutableStateOf(false) }
 
     var measures by remember {
-        mutableStateOf(listOf("G", "D", "Em", "C", "G", "D", "C", "G"))
+        mutableStateOf(List(4) { ChartMeasure() })
     }
 
+    var editingSlot by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var dialogChord by remember { mutableStateOf("") }
+    var dialogFigure by remember { mutableStateOf("♩") }
+
+    val sections = listOf(
+        "INTRO", "VERSO", "PRE-CORO", "CORO",
+        "PUENTE", "INTERLUDIO", "SOLO", "FINAL"
+    )
+
+    val roots = listOf(
+        "C", "C#", "Db", "D", "D#", "Eb", "E",
+        "F", "F#", "Gb", "G", "G#", "Ab",
+        "A", "A#", "Bb", "B"
+    )
+
+    val qualities = listOf(
+        "", "m", "7", "maj7", "m7",
+        "sus2", "sus4", "7sus4",
+        "add9", "6", "m6", "6/9",
+        "9", "maj9", "m9", "m7b5",
+        "11", "m11", "13", "maj13",
+        "dim", "dim7", "aug", "7b9", "7#9"
+    )
+
+    val allChords = roots.flatMap { root ->
+        qualities.map { quality -> root + quality }
+    } + listOf(
+        "C/E", "G/B", "D/F#", "F/A", "Am/G",
+        "Cmaj7/G", "G7/B", "Dsus4/A"
+    )
+
+    val figures = listOf(
+        "♩" to "Negra",
+        "♪" to "Corchea",
+        "𝅗𝅥" to "Blanca",
+        "𝅝" to "Redonda",
+        "♬" to "Dos corcheas",
+        "𝅘𝅥𝅯" to "Semicorchea",
+        "𝄽" to "Silencio de negra",
+        "𝄾" to "Silencio de corchea",
+        "𝄼" to "Silencio de blanca",
+        "𝄻" to "Silencio de redonda"
+    )
+
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Editor de charts",
+        Text(
+            "Nuevo chart",
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold)
+            fontWeight = FontWeight.Bold
+        )
 
         OutlinedTextField(
-            song, { song = it },
-            label = { Text("Nombre de canción") },
-            modifier = Modifier.fillMaxWidth()
+            value = song,
+            onValueChange = { song = it },
+            label = { Text("Nombre de la canción") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+
+        OutlinedTextField(
+            value = singer,
+            onValueChange = { singer = it },
+            label = { Text("Cantante o grupo") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                key, { key = it },
-                label = { Text("Tonalidad") },
-                modifier = Modifier.weight(1f)
+                value = bpm,
+                onValueChange = { bpm = it.filter(Char::isDigit) },
+                label = { Text("BPM") },
+                modifier = Modifier.weight(1f),
+                singleLine = true
             )
 
-            Box(Modifier.weight(1f)) {
-                ExposedDropdownMenuBox(
-                    expanded = expanded,
-                    onExpandedChange = { expanded = it }
-                ) {
-                    OutlinedTextField(
-                        meter, {},
-                        readOnly = true,
-                        label = { Text("Compás") },
-                        modifier = Modifier.menuAnchor().fillMaxWidth()
+            OutlinedTextField(
+                value = key,
+                onValueChange = { key = it },
+                label = { Text("Tonalidad") },
+                modifier = Modifier.weight(1f),
+                singleLine = true
+            )
+        }
+
+        ExposedDropdownMenuBox(
+            expanded = meterExpanded,
+            onExpandedChange = { meterExpanded = it }
+        ) {
+            OutlinedTextField(
+                value = meter,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Compás musical") },
+                trailingIcon = {
+                    ExposedDropdownMenuDefaults.TrailingIcon(meterExpanded)
+                },
+                modifier = Modifier.menuAnchor().fillMaxWidth()
+            )
+            ExposedDropdownMenu(
+                expanded = meterExpanded,
+                onDismissRequest = { meterExpanded = false }
+            ) {
+                listOf("2/4", "3/4", "4/4", "5/4", "6/8", "9/8", "12/8").forEach {
+                    DropdownMenuItem(
+                        text = { Text(it) },
+                        onClick = {
+                            meter = it
+                            meterExpanded = false
+                        }
                     )
-
-                    ExposedDropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = { expanded = false }
-                    ) {
-                        listOf("2/4", "3/4", "4/4", "6/8", "9/8", "12/8").forEach {
-                            DropdownMenuItem(
-                                text = { Text(it) },
-                                onClick = {
-                                    meter = it
-                                    expanded = false
-                                }
-                            )
-                        }
-                    }
                 }
             }
         }
 
-        Text("Compases", fontWeight = FontWeight.Bold)
+        HorizontalDivider()
 
-        measures.chunked(2).forEachIndexed { rowIndex, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEachIndexed { colIndex, chord ->
-                    val index = rowIndex * 2 + colIndex
+        Text("Estructura de la canción", fontWeight = FontWeight.Bold)
 
-                    Card(
-                        modifier = Modifier.weight(1f).clickable {
-                            selected = index
-                        },
-                        border = BorderStroke(
-                            2.dp,
-                            if (selected == index)
-                                MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.outlineVariant
-                        )
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text("COMPÁS ${index + 1}", fontSize = 10.sp)
-                            Text(chord, fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold)
+        ExposedDropdownMenuBox(
+            expanded = sectionExpanded,
+            onExpandedChange = { sectionExpanded = it }
+        ) {
+            OutlinedTextField(
+                value = currentSection,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Sección que vas a agregar") },
+                trailingIcon = {
+                    ExposedDropdownMenuDefaults.TrailingIcon(sectionExpanded)
+                },
+                modifier = Modifier.menuAnchor().fillMaxWidth()
+            )
+            ExposedDropdownMenu(
+                expanded = sectionExpanded,
+                onDismissRequest = { sectionExpanded = false }
+            ) {
+                sections.forEach { section ->
+                    DropdownMenuItem(
+                        text = { Text(section) },
+                        onClick = {
+                            currentSection = section
+                            sectionExpanded = false
                         }
-                    }
+                    )
                 }
-            }
-        }
-
-        Text("Selecciona un acorde para el compás ${selected + 1}")
-
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(allChords) { chord ->
-                AssistChip(
-                    onClick = {
-                        measures = measures.toMutableList().also {
-                            it[selected] = chord
-                        }
-                    },
-                    label = { Text(chord) }
-                )
             }
         }
 
         Button(
             onClick = {
-                measures = measures + "G"
-                selected = measures.lastIndex
+                measures = measures + ChartMeasure(section = currentSection)
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Agregar compás")
+            Text("Agregar compás de $currentSection")
+        }
+
+        HorizontalDivider()
+
+        Text("Vista del chart", fontWeight = FontWeight.Bold)
+        Text(
+            "${song.ifBlank { "Nueva canción" }}  •  ${bpm.ifBlank { "—" }} BPM  •  $key  •  $meter",
+            style = MaterialTheme.typography.bodySmall
+        )
+
+        measures.forEachIndexed { measureIndex, measure ->
+            if (measureIndex == 0 ||
+                measures[measureIndex - 1].section != measure.section
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(6.dp)
+                ) {
+                    Text(
+                        measure.section,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant
+                )
+            ) {
+                Column(
+                    Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            "COMPÁS ${measureIndex + 1}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Row {
+                            TextButton(onClick = {
+                                measures = measures.toMutableList().also {
+                                    it[measureIndex] = measure.copy(
+                                        repeatStart = !measure.repeatStart
+                                    )
+                                }
+                            }) {
+                                Text(if (measure.repeatStart) "Inicio ✓" else "Inicio |:")
+                            }
+
+                            TextButton(onClick = {
+                                measures = measures.toMutableList().also {
+                                    it[measureIndex] = measure.copy(
+                                        repeatEnd = !measure.repeatEnd
+                                    )
+                                }
+                            }) {
+                                Text(if (measure.repeatEnd) "Final ✓" else ":| Final")
+                            }
+                        }
+                    }
+
+                    if (measure.repeatStart || measure.repeatEnd) {
+                        Text(
+                            buildString {
+                                if (measure.repeatStart) append("|:")
+                                if (measure.repeatEnd) append("  :| ×${measure.repeatCount}")
+                            },
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        measure.slots.forEachIndexed { slotIndex, slot ->
+                            Card(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        editingSlot = measureIndex to slotIndex
+                                        dialogChord = slot.chord
+                                        dialogFigure = slot.figure
+                                    },
+                                colors = CardDefaults.cardColors(
+                                    containerColor =
+                                        if (slot.chord.isNotBlank())
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceVariant
+                                ),
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp, horizontal = 2.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        slot.chord.ifBlank { "—" },
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(slot.figure, fontSize = 23.sp)
+                                    Text("${slotIndex + 1}", fontSize = 9.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "Toca una posición para editar",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = {
+                                measures = measures.toMutableList().also {
+                                    it.removeAt(measureIndex)
+                                }
+                            }
+                        ) {
+                            Text("Eliminar compás")
+                        }
+                    }
+                }
+            }
+        }
+
+        Button(
+            onClick = {
+                measures = measures + ChartMeasure(section = currentSection)
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("＋ Agregar otro compás")
         }
 
         Text(
-            "Versión inicial: prepararemos la distribución de hasta cuatro acordes por compás.",
-            style = MaterialTheme.typography.bodySmall
+            "Los acordes se muestran escritos. No se utilizan diagramas de guitarra.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    editingSlot?.let { position ->
+        AlertDialog(
+            onDismissRequest = { editingSlot = null },
+            title = { Text("Editar posición del compás") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = dialogChord,
+                        onValueChange = { dialogChord = it },
+                        label = { Text("Nombre del acorde") },
+                        placeholder = { Text("Ej. Cmaj9, Dsus4, F#m7") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+
+                    Text("Acordes disponibles", fontWeight = FontWeight.Bold)
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        items(allChords) { chord ->
+                            AssistChip(
+                                onClick = { dialogChord = chord },
+                                label = { Text(chord) }
+                            )
+                        }
+                    }
+
+                    Text("Figura o ritmo", fontWeight = FontWeight.Bold)
+
+                    figures.forEach { (symbol, name) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { dialogFigure = symbol }
+                                .padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = dialogFigure == symbol,
+                                onClick = { dialogFigure = symbol }
+                            )
+                            Text("$symbol  $name")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val measureIndex = position.first
+                    val slotIndex = position.second
+                    measures = measures.toMutableList().also { list ->
+                        val measure = list[measureIndex]
+                        val slots = measure.slots.toMutableList()
+                        slots[slotIndex] = ChartSlot(dialogChord.trim(), dialogFigure)
+                        list[measureIndex] = measure.copy(slots = slots)
+                    }
+                    editingSlot = null
+                }) {
+                    Text("Guardar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingSlot = null }) {
+                    Text("Cancelar")
+                }
+            }
         )
     }
 }
@@ -283,7 +579,9 @@ fun PlaceholderScreen(title: String, description: String) {
         Text(title, style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold)
         Text(description)
-        Text("Módulo planificado para la siguiente etapa.",
-            color = MaterialTheme.colorScheme.primary)
+        Text(
+            "Módulo planificado para la siguiente etapa.",
+            color = MaterialTheme.colorScheme.primary
+        )
     }
 }
